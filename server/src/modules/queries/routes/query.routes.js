@@ -27,12 +27,18 @@ const submitSchema = z.object({
   ragContextSummary: z.string().max(2000).optional(),
 });
 
-// Schema for the RAG ask endpoint (same validation as submit)
+const historyItemSchema = z.object({
+  role: z.enum(["user", "assistant"]),
+  content: z.string().min(1).max(2000),
+});
+
+// Schema for the RAG ask & stream endpoints
 const askSchema = z.object({
   question: z
     .string()
-    .min(10, "Question must be at least 10 characters")
+    .min(3, "Question must be at least 3 characters")
     .max(1000),
+  history: z.array(historyItemSchema).max(10).optional().default([]),
 });
 
 const queryListSchema = z.object({
@@ -44,8 +50,9 @@ const queryListSchema = z.object({
   sortBy: z.string().optional().default("-createdAt"),
 });
 
-// ─── RAG Ask Route (public — no auth required for preview) ───
+// ─── RAG Ask Routes (public — no auth required for preview) ───
 router.post("/ask", aiLimiter, validateBody(askSchema), queryController.askQuery);
+router.post("/ask/stream", aiLimiter, validateBody(askSchema), queryController.askQueryStream);
 
 // ─── Static Routes (No Route Parameters) ───
 // Public (optionalAuthenticate enables ?matchedForMe=true for signed-in experts)

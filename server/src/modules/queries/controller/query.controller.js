@@ -7,12 +7,70 @@ const queryService = new QueryService();
 
 export class QueryController {
   askQuery = asyncHandler(async (req, res) => {
-    const { question } = req.body;
-    const result = await queryService.askQuery(question);
+    const { question, history = [] } = req.body;
+    const result = await queryService.askQuery(question, history);
     return ApiResponse.success(res, {
       aiAnswer: result.aiAnswer,
       relatedFAQs: result.relatedFAQs,
+      citedFAQs: result.citedFAQs,
+      contextStrength: result.contextStrength,
+      suggestedCategory: result.suggestedCategory,
     }, "AI answer generated");
+  });
+
+  askQueryStream = asyncHandler(async (req, res) => {
+    const { question, history = [] } = req.body;
+
+    res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+    res.setHeader("Cache-Control", "no-cache, no-transform");
+    res.setHeader("Connection", "keep-alive");
+    res.setHeader("X-Accel-Buffering", "no");
+    res.flushHeaders?.();
+
+    let closed = false;
+    req.on("close", () => {
+      closed = true;
+    });
+
+    const sendEvent = (event, data) => {
+      if (closed || res.writableEnded) return;
+      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    };
+
+    try {
+      const {
+        relatedFAQs,
+        citedFAQs,
+        contextStrength,
+        suggestedCategory,
+        stream,
+      } = await queryService.streamAskQuery(question, history);
+
+      sendEvent("metadata", {
+        relatedFAQs,
+        citedFAQs,
+        contextStrength,
+        suggestedCategory,
+      });
+
+      let fullText = "";
+      for await (const token of stream) {
+        if (closed) break;
+        fullText += token;
+        sendEvent("token", { token });
+      }
+
+      sendEvent("done", {
+        aiAnswer: fullText.trim(),
+        citedFAQs,
+        contextStrength,
+        suggestedCategory,
+      });
+    } catch (err) {
+      sendEvent("error", { message: err.message || "Streaming failed" });
+    } finally {
+      if (!res.writableEnded) res.end();
+    }
   });
 
   submit = asyncHandler(async (req, res) => {

@@ -9,21 +9,21 @@ import { logger } from "../../../utils/logger.js";
  * Cache key: sha256 hash of normalized text to avoid redundant API calls.
  */
 export class EmbeddingService {
-  #provider;
-  #embeddingProvider;
+  #provider = null;
+  #embeddingProvider = null;
 
-  constructor() {
-    this.#provider = getAIProvider();
+  async #getEmbeddingProvider() {
+    if (this.#embeddingProvider) return this.#embeddingProvider;
     const mainProviderName = aiConfig.provider;
     const needsEmbeddingFallback = mainProviderName === "groq" || mainProviderName === "bedrock";
     const hasJinaKey = Boolean(aiConfig.jina?.apiKey);
     if (needsEmbeddingFallback && hasJinaKey) {
       this.#embeddingProvider = new JinaProvider();
+      return this.#embeddingProvider;
     }
-  }
-
-  async #getEmbeddingProvider() {
-    if (this.#embeddingProvider) return this.#embeddingProvider;
+    if (!this.#provider) {
+      this.#provider = getAIProvider();
+    }
     return this.#provider;
   }
 

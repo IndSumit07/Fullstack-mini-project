@@ -6,6 +6,7 @@ import { FAQService } from "../../faq/service/faq.service.js";
 import { EmbeddingService } from "../../ai/service/embedding.service.js";
 import {
   AIValidationService,
+  classifyCategoryFallback,
   normalizeQueryCategory,
 } from "../../ai/service/aiValidation.service.js";
 import { RAGService } from "../../ai/service/rag.service.js";
@@ -47,36 +48,67 @@ export class QueryService {
   }
 
   /**
-   * RAG-powered ask flow:
-   * 1. Retrieve semantically-related FAQs from MongoDB vector search.
-   * 2. Generate a grounded AI answer via OpenRouter RAG.
-   * Returns { aiAnswer, relatedFAQs }
+   * Builds a standalone retrieval query using recent user turns for multi-turn follow-ups.
    */
-  async askQuery(question) {
-    // Step 1: Generate embedding and retrieve related FAQs
-    const embedding = await this.#embeddingService.embed(question, "retrieval.query");
-    const resolution = await this.#faqService.resolveQuery(question);
+  #buildRetrievalQuery(question, history = []) {
+    if (!Array.isArray(history) || history.length === 0) return question;
+    const recentUserTurn = [...history]
+      .reverse()
+      .find((t) => t?.role === "user" && typeof t.content === "string" && t.content.trim());
+    if (!recentUserTurn || question.trim().length >= 45) return question;
+    return `${recentUserTurn.content.trim()} ${question.trim()}`.slice(0, 600);
+  }
 
-    // Build flat list of related FAQs (best match + alternatives)
+  /**
+   * Retrieves context FAQs, structured citations, and strength evaluation.
+   */
+  async prepareRagContext(question, history = []) {
+    const retrievalText = this.#buildRetrievalQuery(question, history);
+    const resolution = await this.#faqService.resolveQuery(retrievalText);
+
     const relatedFAQs = [];
     if (resolution.faq) {
       relatedFAQs.push({ ...resolution.faq, isBest: true });
     }
     if (resolution.alternatives?.length) {
       relatedFAQs.push(
-        ...resolution.alternatives.map((f) => ({ ...f, isBest: false }))
+        ...resolution.alternatives.map((f) => ({ ...f, isBest: false })),
       );
     }
 
-    // Step 2: Generate RAG answer grounded in retrieved context
+    const citedFAQs = this.#ragService.buildCitations(relatedFAQs);
+    const contextStrength = this.#ragService.evaluateContextStrength(relatedFAQs);
+    const suggestedCategory =
+      relatedFAQs[0]?.category || classifyCategoryFallback(retrievalText);
+
+    return { relatedFAQs, citedFAQs, contextStrength, suggestedCategory };
+  }
+
+  /**
+   * RAG-powered ask flow (non-streaming, supports multi-turn history):
+   * Returns { aiAnswer, relatedFAQs, citedFAQs, contextStrength, suggestedCategory }
+   */
+  async askQuery(question, history = []) {
+    const { relatedFAQs, citedFAQs, contextStrength, suggestedCategory } =
+      await this.prepareRagContext(question, history);
+
     let aiAnswer = null;
     try {
-      aiAnswer = await this.#ragService.generateAnswer(question, relatedFAQs);
+      aiAnswer = await this.#ragService.generateAnswer(question, relatedFAQs, history);
     } catch (err) {
       logger.warn({ msg: "RAG generation failed, continuing without AI answer", err: err.message });
     }
 
-    return { aiAnswer, relatedFAQs };
+    return { aiAnswer, relatedFAQs, citedFAQs, contextStrength, suggestedCategory };
+  }
+
+  /**
+   * Streams RAG answer tokens after returning retrieved context & citations.
+   */
+  async streamAskQuery(question, history = []) {
+    const context = await this.prepareRagContext(question, history);
+    const stream = this.#ragService.streamAnswer(question, context.relatedFAQs, history);
+    return { ...context, stream };
   }
 
   async submit(question, creatorId, force = false, options = {}) {
