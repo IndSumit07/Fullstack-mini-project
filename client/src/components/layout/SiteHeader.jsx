@@ -45,6 +45,12 @@ const SiteHeader = () => {
           <Link to="/faqs" className="hover:text-stone-900 transition-colors">
             FAQs
           </Link>
+          <Link to="/ask" className="hover:text-stone-900 transition-colors">
+            Ask AI
+          </Link>
+          <Link to="/leaderboard" className="hover:text-stone-900 transition-colors">
+            Leaderboard
+          </Link>
         </div>
 
         {/* Right Actions */}

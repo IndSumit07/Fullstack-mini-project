@@ -38,6 +38,7 @@ export const useSocketEvents = () => {
     // ─── Live query feed ──────────────────────────────────────────
     socket.on(SOCKET_EVENTS.NEW_QUERY, (data) => {
       addQuery(data);
+      queryClient.invalidateQueries({ queryKey: ["feed"] });
       toast.custom(
         (t) => (
           <div
@@ -45,10 +46,10 @@ export const useSocketEvents = () => {
           >
             <span className="text-blue-400 text-lg">📋</span>
             <div>
-              <p className="text-sm font-medium text-white">
+              <p className="text-sm font-medium text-stone-900">
                 New Query Available
               </p>
-              <p className="text-xs text-slate-400 mt-0.5 line-clamp-2">
+              <p className="text-xs text-stone-500 mt-0.5 line-clamp-2">
                 {data.question}
               </p>
             </div>
@@ -56,6 +57,21 @@ export const useSocketEvents = () => {
         ),
         { duration: 4000, position: "bottom-right" },
       );
+    });
+
+    socket.on(SOCKET_EVENTS.EXPERT_MATCHED_QUERY, (data) => {
+      queryClient.invalidateQueries({ queryKey: ["feed"] });
+      queryClient.invalidateQueries({ queryKey: ["notifications"] });
+      addNotification({
+        type: "expert_match",
+        message: data.message || `New ${data.category} question matches your expertise`,
+        metadata: { queryId: data.queryId },
+        read: false,
+        createdAt: new Date().toISOString(),
+      });
+      toast.success(`🎯 ${data.message || "Query matched to your expertise!"}`, {
+        duration: 6000,
+      });
     });
 
     // Patch response count / status live — do NOT remove from feed yet
@@ -173,6 +189,7 @@ export const useSocketEvents = () => {
 
     return () => {
       socket.off(SOCKET_EVENTS.NEW_QUERY);
+      socket.off(SOCKET_EVENTS.EXPERT_MATCHED_QUERY);
       socket.off(SOCKET_EVENTS.QUERY_UPDATED);
       socket.off(SOCKET_EVENTS.QUERY_EXPIRED);
       socket.off(SOCKET_EVENTS.QUERY_COMPLETED);

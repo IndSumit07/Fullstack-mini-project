@@ -1,7 +1,7 @@
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Search, MessageSquare, Zap, Users,
-  ShieldCheck, Bell, LogOut, User, ChevronDown, Wifi, WifiOff,
+  ShieldCheck, Bell, LogOut, User, Trophy, Wifi, WifiOff,
 } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { useNotificationStore } from '@/store/notificationStore';
@@ -15,6 +15,8 @@ const navItems = {
     { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
     { to: '/faqs', icon: Search, label: 'Browse FAQs' },
     { to: '/ask', icon: MessageSquare, label: 'Ask Question' },
+    { to: '/feed', icon: Zap, label: 'Live Feed' },
+    { to: '/leaderboard', icon: Trophy, label: 'Leaderboard' },
   ],
   contributor: [
     { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
@@ -22,12 +24,14 @@ const navItems = {
     { to: '/ask', icon: MessageSquare, label: 'Ask Question' },
     { to: '/feed', icon: Zap, label: 'Live Feed' },
     { to: '/contributor', icon: Users, label: 'My Contributions' },
+    { to: '/leaderboard', icon: Trophy, label: 'Leaderboard' },
   ],
   admin: [
     { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
     { to: '/faqs', icon: Search, label: 'Browse FAQs' },
     { to: '/feed', icon: Zap, label: 'Live Feed' },
     { to: '/contributor', icon: Users, label: 'My Contributions' },
+    { to: '/leaderboard', icon: Trophy, label: 'Leaderboard' },
     { to: '/admin', icon: ShieldCheck, label: 'Admin Panel' },
   ],
 };

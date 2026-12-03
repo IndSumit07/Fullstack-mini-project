@@ -14,7 +14,7 @@ import {
   Menu,
   X,
   ChevronRight,
-  ShieldCheck,
+  Trophy,
 } from "lucide-react";
 
 const DashboardLayout = () => {
@@ -69,6 +69,12 @@ const DashboardLayout = () => {
       name: "Live Feed",
       path: "/feed",
       icon: Radio,
+      roles: ["user", "admin", "guest"],
+    },
+    {
+      name: "Leaderboard",
+      path: "/leaderboard",
+      icon: Trophy,
       roles: ["user", "admin", "guest"],
     },
     { name: "Profile", path: "/profile", icon: User, roles: ["user", "admin"] },

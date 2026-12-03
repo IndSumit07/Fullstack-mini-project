@@ -11,6 +11,9 @@ import ContributionsPage from "@/pages/ContributionsPage";
 import NotificationsPage from "@/pages/NotificationsPage";
 import AdminPage from "@/pages/AdminPage";
 import AskQueryPage from "@/pages/AskQueryPage";
+import LeaderboardPage from "@/pages/LeaderboardPage";
+import LiveFeedPage from "@/pages/LiveFeedPage";
+import ProfilePage from "@/pages/ProfilePage";
 
 const ProtectedRoute = ({ children, roles }) => {
   const { isAuthenticated, user } = useAuthStore();
@@ -52,6 +55,30 @@ const AppRoutes = () => {
           <PublicShell>
             <AskQueryPage />
           </PublicShell>
+        }
+      />
+      <Route
+        path="/feed"
+        element={
+          <PublicShell>
+            <LiveFeedPage />
+          </PublicShell>
+        }
+      />
+      <Route
+        path="/leaderboard"
+        element={
+          <PublicShell>
+            <LeaderboardPage />
+          </PublicShell>
+        }
+      />
+      <Route
+        path="/profile"
+        element={
+          <ProtectedRoute>
+            <ProfilePage />
+          </ProtectedRoute>
         }
       />
       <Route
