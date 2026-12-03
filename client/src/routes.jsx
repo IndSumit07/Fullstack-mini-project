@@ -10,6 +10,7 @@ import DashboardPage from "@/pages/DashboardPage";
 import ContributionsPage from "@/pages/ContributionsPage";
 import NotificationsPage from "@/pages/NotificationsPage";
 import AdminPage from "@/pages/AdminPage";
+import AskQueryPage from "@/pages/AskQueryPage";
 
 const ProtectedRoute = ({ children, roles }) => {
   const { isAuthenticated, user } = useAuthStore();
@@ -42,6 +43,14 @@ const AppRoutes = () => {
         element={
           <PublicShell>
             <FaqsPage />
+          </PublicShell>
+        }
+      />
+      <Route
+        path="/ask"
+        element={
+          <PublicShell>
+            <AskQueryPage />
           </PublicShell>
         }
       />
