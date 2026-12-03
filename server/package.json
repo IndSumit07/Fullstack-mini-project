@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "nodemon server.js",
     "start": "node server.js",
+    "test": "node --test tests/*.test.js",
     "lint": "eslint src --ext .js",
     "seed:faqs": "node scripts/seed-faqs.js"
   },
