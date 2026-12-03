@@ -36,7 +36,7 @@ const userSchema = new mongoose.Schema(
     },
     role: {
       type: String,
-      enum: ["user", "admin"],
+      enum: ["user", "contributor", "admin"],
       default: "user",
     },
     expertise: {
@@ -46,6 +46,18 @@ const userSchema = new mongoose.Schema(
         validator: (arr) => arr.length <= 10,
         message: "Cannot have more than 10 expertise areas",
       },
+    },
+    badges: {
+      type: [
+        {
+          id: { type: String, required: true },
+          label: { type: String, required: true },
+          description: { type: String, default: "" },
+          tier: { type: String, enum: ["bronze", "silver", "gold", "platinum"], default: "bronze" },
+          earnedAt: { type: Date, default: Date.now },
+        },
+      ],
+      default: [],
     },
     bio: {
       type: String,
@@ -104,6 +116,7 @@ const userSchema = new mongoose.Schema(
 userSchema.index({ role: 1 });
 userSchema.index({ reputation: -1 });
 userSchema.index({ createdAt: -1 });
+userSchema.index({ expertise: 1, isActive: 1, reputation: -1 });
 
 // Pre-save hook to hash password
 userSchema.pre("save", async function (next) {

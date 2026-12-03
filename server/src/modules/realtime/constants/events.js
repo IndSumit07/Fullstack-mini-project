@@ -5,6 +5,7 @@
 export const SOCKET_EVENTS = Object.freeze({
   // Query feed events
   NEW_QUERY: "query:new",
+  EXPERT_MATCHED_QUERY: "query:expert-matched",
   QUERY_UPDATED: "query:updated",
   QUERY_EXPIRED: "query:expired",
   QUERY_COMPLETED: "query:completed",

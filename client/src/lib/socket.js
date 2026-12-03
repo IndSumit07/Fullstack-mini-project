@@ -70,6 +70,7 @@ export const disconnectSocket = () => {
 // ─── Event name constants (mirrors server SOCKET_EVENTS) ──────────────────
 export const SOCKET_EVENTS = {
   NEW_QUERY: "query:new",
+  EXPERT_MATCHED_QUERY: "query:expert-matched",
   QUERY_UPDATED: "query:updated",
   QUERY_EXPIRED: "query:expired",
   QUERY_COMPLETED: "query:completed",

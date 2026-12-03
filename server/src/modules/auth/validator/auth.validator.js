@@ -32,3 +32,22 @@ export const changePasswordSchema = z.object({
 export const objectIdSchema = z.object({
   id: z.string().regex(/^[0-9a-fA-F]{24}$/, "Invalid ID format"),
 });
+
+export const ALLOWED_CATEGORIES = [
+  "internship",
+  "placement",
+  "resume",
+  "dsa",
+  "coding-interview",
+  "career",
+  "general",
+];
+
+export const updateProfileSchema = z.object({
+  name: z.string().min(2).max(80).trim().optional(),
+  bio: z.string().max(500).trim().optional(),
+  expertise: z
+    .array(z.string().trim().toLowerCase().min(1).max(40))
+    .max(10)
+    .optional(),
+});

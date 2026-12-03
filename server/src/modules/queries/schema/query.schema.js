@@ -45,6 +45,27 @@ const querySchema = new mongoose.Schema(
       type: String,
       default: null,
     },
+    autoCategorized: {
+      type: Boolean,
+      default: false,
+    },
+    aiConfidence: {
+      type: Number,
+      default: 0,
+    },
+    matchedExperts: [{
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+    }],
+    escalatedFromRag: {
+      type: Boolean,
+      default: false,
+    },
+    ragContextSummary: {
+      type: String,
+      default: null,
+      maxlength: [2000, "RAG context summary cannot exceed 2000 characters"],
+    },
     acceptedContributors: [{
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
@@ -102,6 +123,7 @@ const querySchema = new mongoose.Schema(
 querySchema.index({ status: 1, deadline: 1 });
 querySchema.index({ creator: 1, createdAt: -1 });
 querySchema.index({ category: 1, status: 1 });
+querySchema.index({ matchedExperts: 1, status: 1 });
 querySchema.index({ createdAt: -1 });
 
 export const Query = mongoose.model("Query", querySchema);
