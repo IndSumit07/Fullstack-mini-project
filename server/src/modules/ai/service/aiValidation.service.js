@@ -36,6 +36,28 @@ export const normalizeQueryCategory = (value) => {
   return "general";
 };
 
+const KEYWORD_CATEGORY_RULES = [
+  { category: "resume", patterns: [/\bresume\b/i, /\bcv\b/i, /\bats\b/i, /\bcover letter\b/i, /\bportfolio\b/i] },
+  { category: "dsa", patterns: [/\bdsa\b/i, /\bleetcode\b/i, /\bdynamic programming\b/i, /\bgraph\b/i, /\btree\b/i, /\balgorithm/i, /\bdata structure/i, /\blinked list\b/i, /\bbinary search\b/i] },
+  { category: "coding-interview", patterns: [/\binterview\b/i, /\bsystem design\b/i, /\bhr round\b/i, /\btechnical round\b/i, /\bmock\b/i, /\boa\b/i, /\bonline assessment\b/i] },
+  { category: "internship", patterns: [/\binternship\b/i, /\bintern\b/i, /\bstipend\b/i, /\bsummer\b/i, /\bppo\b/i] },
+  { category: "placement", patterns: [/\bplacement\b/i, /\bon-campus\b/i, /\bcampus drive\b/i, /\bctc\b/i, /\bpackage\b/i, /\bfte\b/i] },
+  { category: "career", patterns: [/\bcareer\b/i, /\bjob\b/i, /\boff-campus\b/i, /\blinkedin\b/i, /\breferral\b/i, /\bswitch\b/i, /\bfull[- ]time\b/i] },
+];
+
+/**
+ * Deterministic keyword fallback classifier when AI is unavailable or returns "general".
+ */
+export const classifyCategoryFallback = (question) => {
+  const text = String(question || "");
+  for (const rule of KEYWORD_CATEGORY_RULES) {
+    if (rule.patterns.some((rx) => rx.test(text))) {
+      return rule.category;
+    }
+  }
+  return "general";
+};
+
 export const sanitizeAiGeneratedText = (value) => {
   if (value === null || value === undefined) return "";
 
@@ -85,19 +107,37 @@ Return ONLY valid JSON with this structure:
 }`;
 
 export class AIValidationService {
-  #provider;
+  #provider = null;
 
-  constructor() {
-    this.#provider = getAIProvider();
+  #getProviderSafe() {
+    if (this.#provider) return this.#provider;
+    try {
+      this.#provider = getAIProvider();
+      return this.#provider;
+    } catch (err) {
+      logger.warn({ msg: "AI provider unavailable for validation", err: err.message });
+      return null;
+    }
   }
 
   /**
-   * Validates whether a question is relevant to allowed domains.
+   * Validates whether a question is relevant to allowed domains and classifies its category.
    * @returns {{ relevant: boolean, confidence: number, reason: string, category: string }}
    */
   async validateRelevance(question) {
+    const fallbackCategory = classifyCategoryFallback(question);
     try {
-      const raw = await this.#provider.generateText(
+      const provider = this.#getProviderSafe();
+      if (!provider) {
+        return {
+          relevant: true,
+          confidence: 0.65,
+          reason: "Classified via domain keywords",
+          category: fallbackCategory,
+        };
+      }
+
+      const raw = await provider.generateText(
         VALIDATION_SYSTEM_PROMPT,
         `Question: "${question}"`,
       );
@@ -107,6 +147,7 @@ export class AIValidationService {
         .replace(/```json|```/g, "")
         .trim();
       const result = JSON.parse(cleaned);
+      const aiCategory = normalizeQueryCategory(result.category);
 
       logger.debug({
         msg: "Relevance validation",
@@ -118,7 +159,7 @@ export class AIValidationService {
         relevant: Boolean(result.relevant),
         confidence: parseFloat(result.confidence) || 0,
         reason: result.reason || "",
-        category: normalizeQueryCategory(result.category),
+        category: aiCategory === "general" ? fallbackCategory : aiCategory,
       };
     } catch (err) {
       logger.warn({
@@ -130,7 +171,7 @@ export class AIValidationService {
         relevant: true,
         confidence: 0.5,
         reason: "Validation unavailable",
-        category: "general",
+        category: fallbackCategory,
       };
     }
   }
@@ -142,13 +183,18 @@ export class AIValidationService {
    * @returns {Promise<string>}
    */
   async summarizeAnswers(question, answers) {
+    const provider = this.#getProviderSafe();
+    if (!provider) {
+      return sanitizeAiGeneratedText(answers[0] || "");
+    }
+
     const answersText = answers
       .map((a, i) => `Contributor ${i + 1}: ${a}`)
       .join("\n\n");
 
     const userMessage = `Question: "${question}"\n\nContributor Answers:\n${answersText}`;
 
-    const summary = await this.#provider.generateText(
+    const summary = await provider.generateText(
       SUMMARIZATION_SYSTEM_PROMPT,
       userMessage,
     );
@@ -162,8 +208,17 @@ export class AIValidationService {
    */
   async draftFAQ(question, synthesizedAnswer) {
     try {
+      const provider = this.#getProviderSafe();
+      if (!provider) {
+        return {
+          title: question,
+          answer: sanitizeAiGeneratedText(synthesizedAnswer),
+          category: classifyCategoryFallback(question),
+          tags: [],
+        };
+      }
       const userMessage = `Question: "${question}"\n\nSynthesized Answer: "${synthesizedAnswer}"`;
-      const raw = await this.#provider.generateText(
+      const raw = await provider.generateText(
         FAQ_DRAFT_SYSTEM_PROMPT,
         userMessage,
       );

@@ -59,10 +59,38 @@ export class UserRepository {
   }
 
   async findTopContributors(limit = 10) {
-    return User.find({ role: { $in: ["contributor", "admin"] } })
-      .sort({ reputation: -1 })
+    return User.find({
+      isActive: true,
+      $or: [
+        { role: { $in: ["contributor", "admin"] } },
+        { totalAnswers: { $gt: 0 } },
+        { reputation: { $gt: 0 } },
+      ],
+    })
+      .sort({ reputation: -1, totalAccepted: -1, totalAnswers: -1 })
       .limit(limit)
-      .select("name email reputation expertise totalAnswers totalAccepted avatar")
+      .select("name email role reputation expertise badges totalAnswers totalAccepted avatar")
+      .lean();
+  }
+
+  /**
+   * Find active contributors/users whose expertise matches the given query category.
+   */
+  async findExpertsByCategory(category, { excludeUserId, limit = 15 } = {}) {
+    if (!category || category === "general") return [];
+
+    const escaped = String(category).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const filter = {
+      isActive: true,
+      role: { $in: ["user", "contributor"] },
+      expertise: { $elemMatch: { $regex: `^${escaped}$`, $options: "i" } },
+      ...(excludeUserId && { _id: { $ne: excludeUserId } }),
+    };
+
+    return User.find(filter)
+      .sort({ reputation: -1, totalAccepted: -1 })
+      .limit(limit)
+      .select("_id name email expertise reputation badges")
       .lean();
   }
 

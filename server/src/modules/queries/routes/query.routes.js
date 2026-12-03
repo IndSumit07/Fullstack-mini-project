@@ -1,7 +1,6 @@
 import { Router } from "express";
 import { QueryController } from "../controller/query.controller.js";
-import { authenticate } from "../../../middlewares/auth.middleware.js";
-import { authorize } from "../../../middlewares/auth.middleware.js";
+import { authenticate, authorize, optionalAuthenticate } from "../../../middlewares/auth.middleware.js";
 import {
   validateBody,
   validateParams,
@@ -23,6 +22,9 @@ const submitSchema = z.object({
     .min(10, "Question must be at least 10 characters")
     .max(1000),
   force: z.boolean().optional(),
+  category: z.string().max(40).optional(),
+  escalatedFromRag: z.boolean().optional(),
+  ragContextSummary: z.string().max(2000).optional(),
 });
 
 // Schema for the RAG ask endpoint (same validation as submit)
@@ -38,6 +40,7 @@ const queryListSchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).optional().default(20),
   category: z.string().optional(),
   status: z.string().optional(),
+  matchedForMe: z.coerce.boolean().optional(),
   sortBy: z.string().optional().default("-createdAt"),
 });
 
@@ -45,8 +48,8 @@ const queryListSchema = z.object({
 router.post("/ask", aiLimiter, validateBody(askSchema), queryController.askQuery);
 
 // ─── Static Routes (No Route Parameters) ───
-// Public
-router.get("/feed", validateQuery(queryListSchema), queryController.getFeed);
+// Public (optionalAuthenticate enables ?matchedForMe=true for signed-in experts)
+router.get("/feed", optionalAuthenticate, validateQuery(queryListSchema), queryController.getFeed);
 
 // Auth Required
 router.get("/my", authenticate, validateQuery(queryListSchema), queryController.getMyQueries);

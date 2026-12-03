@@ -4,9 +4,14 @@ import {
 } from "../repository/query.repository.js";
 import { FAQService } from "../../faq/service/faq.service.js";
 import { EmbeddingService } from "../../ai/service/embedding.service.js";
-import { AIValidationService } from "../../ai/service/aiValidation.service.js";
+import {
+  AIValidationService,
+  normalizeQueryCategory,
+} from "../../ai/service/aiValidation.service.js";
 import { RAGService } from "../../ai/service/rag.service.js";
 import { QueryExpiryService } from "./query.expiry.service.js";
+import { UserRepository } from "../../users/repository/user.repository.js";
+import { Notification } from "../../notifications/schema/notification.schema.js";
 import { deadlineQueue } from "../../queues/deadline.queue.js";
 import {
   buildPagination,
@@ -26,6 +31,7 @@ import { logger } from "../../../utils/logger.js";
 const queryRepo = new QueryRepository();
 const responseRepo = new ContributorResponseRepository();
 const queryExpiryService = new QueryExpiryService();
+const userRepo = new UserRepository();
 
 export class QueryService {
   #faqService;
@@ -73,7 +79,7 @@ export class QueryService {
     return { aiAnswer, relatedFAQs };
   }
 
-  async submit(question, creatorId, force = false) {
+  async submit(question, creatorId, force = false, options = {}) {
     // Step 1: Try to resolve from existing FAQs unless forced
     let resolution = { faq: null };
     if (!force) {
@@ -83,26 +89,62 @@ export class QueryService {
       }
     }
 
-    // Step 2: Generate embedding for the query
-    const embedding =
-      resolution.embedding || (await this.#embeddingService.embed(question, "retrieval.query"));
+    // Step 2: Validate relevance & auto-categorize question
+    const validation = await this.#aiValidationService.validateRelevance(question);
+    if (!validation.relevant && validation.confidence >= 0.75) {
+      throw new BadRequestError(
+        validation.reason || "Question is outside the supported internship & career domains",
+      );
+    }
 
-    // Step 3: Calculate deadline
+    const explicitCategory = options.category
+      ? normalizeQueryCategory(options.category)
+      : null;
+    const category =
+      explicitCategory && explicitCategory !== "general"
+        ? explicitCategory
+        : validation.category || "general";
+
+    // Step 3: Generate embedding for the query (graceful fallback if unavailable)
+    let embedding = resolution.embedding || [];
+    if (!embedding.length) {
+      try {
+        embedding = await this.#embeddingService.embed(question, "retrieval.query");
+      } catch (err) {
+        logger.warn({ msg: "Query embedding unavailable during submit", err: err.message });
+        embedding = [];
+      }
+    }
+
+    // Step 4: Find expertise-matched contributors for routing
+    const matchedExperts = await userRepo.findExpertsByCategory(category, {
+      excludeUserId: creatorId,
+    });
+    const matchedExpertIds = matchedExperts.map((expert) => expert._id);
+
+    // Step 5: Calculate deadline
     // Use ms arithmetic — setHours() truncates decimals (e.g. 0.1h → 0h)
     const deadlineMs = env.QUERY_DEADLINE_HOURS * 60 * 60 * 1000;
     const deadline = new Date(Date.now() + deadlineMs);
 
-    // Step 4: Persist the query
+    // Step 6: Persist the query
     const query = await queryRepo.create({
       question,
-      category: "general",
+      category,
       status: "open",
       deadline,
       embedding,
       creator: creatorId,
+      aiValidated: true,
+      aiConfidence: validation.confidence,
+      aiRelevanceScore: validation.confidence,
+      autoCategorized: true,
+      matchedExperts: matchedExpertIds,
+      escalatedFromRag: Boolean(options.escalatedFromRag),
+      ragContextSummary: options.ragContextSummary || null,
     });
 
-    // Step 6: Schedule deadline processing job
+    // Step 7: Schedule deadline processing job
     const job = await deadlineQueue.add(
       "process-deadline",
       { queryId: query._id.toString() },
@@ -114,17 +156,47 @@ export class QueryService {
 
     await queryRepo.updateById(query._id, { deadlineJobId: job.id });
 
-    // Step 7: Publish to realtime contributor feed
+    // Step 8: Notify matched experts in DB + realtime socket
+    if (matchedExperts.length > 0) {
+      const expertMessage = `New ${category} query matching your expertise: "${question.slice(0, 90)}"`;
+      try {
+        await Notification.insertMany(
+          matchedExpertIds.map((recipient) => ({
+            recipient,
+            type: "expert_match",
+            message: expertMessage,
+            metadata: { queryId: query._id },
+          })),
+        );
+      } catch (notifErr) {
+        logger.warn({ msg: "Failed to persist expert match notifications", err: notifErr.message });
+      }
+    }
+
+    // Step 9: Publish to realtime contributor feed & expert rooms
     try {
       const io = getIO();
-      io.to("feed:contributors").emit(SOCKET_EVENTS.NEW_QUERY, {
+      const eventPayload = {
         queryId: query._id,
         question: query.question,
         category: query.category,
+        autoCategorized: query.autoCategorized,
+        matchedExperts: matchedExpertIds.map((id) => id.toString()),
+        escalatedFromRag: query.escalatedFromRag,
         deadline: query.deadline,
         createdAt: query.createdAt,
         creator: query.creator,
-      });
+      };
+
+      io.to("feed:contributors").emit(SOCKET_EVENTS.NEW_QUERY, eventPayload);
+
+      for (const expertId of matchedExpertIds) {
+        io.to(`user:${expertId.toString()}`).emit(SOCKET_EVENTS.EXPERT_MATCHED_QUERY, {
+          ...eventPayload,
+          type: "expert_match",
+          message: `New ${category} question matches your expertise!`,
+        });
+      }
     } catch (socketErr) {
       logger.warn({
         msg: "Could not emit new query event",
@@ -132,7 +204,13 @@ export class QueryService {
       });
     }
 
-    logger.info({ msg: "Query submitted", queryId: query._id, creatorId });
+    logger.info({
+      msg: "Query submitted",
+      queryId: query._id,
+      creatorId,
+      category,
+      matchedExpertsCount: matchedExpertIds.length,
+    });
     return { resolved: false, query };
   }
 
@@ -186,6 +264,7 @@ export class QueryService {
       limit,
       skip,
       category: params.category,
+      matchedUserId: params.matchedForMe ? params.userId : undefined,
     });
     return { queries, pagination: buildPaginationMeta(total, page, limit) };
   }

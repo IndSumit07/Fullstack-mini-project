@@ -24,12 +24,13 @@ export class QueryRepository {
     return Query.findByIdAndUpdate(id, { status }, { new: true, runValidators: false }).lean();
   }
 
-  async findOpenQueries({ page = 1, limit = 20, skip = 0, category } = {}) {
+  async findOpenQueries({ page = 1, limit = 20, skip = 0, category, matchedUserId } = {}) {
     // Show both "open" and "in-progress" queries so the feed remains visible
     // to all contributors until the deadline passes, not just the first acceptor.
     const filter = {
       status: { $in: ["open", "in-progress"] },
       ...(category && { category }),
+      ...(matchedUserId && { matchedExperts: matchedUserId }),
     };
     const [queries, total] = await Promise.all([
       Query.find(filter)
@@ -37,6 +38,7 @@ export class QueryRepository {
         .skip(skip)
         .limit(limit)
         .populate("creator", "name avatar")
+        .populate("matchedExperts", "name expertise")
         .lean(),
       Query.countDocuments(filter),
     ]);

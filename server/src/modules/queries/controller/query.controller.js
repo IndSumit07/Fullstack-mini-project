@@ -19,7 +19,12 @@ export class QueryController {
     if (req.user?.role === "admin") {
       throw new ForbiddenError("Administrators are not permitted to submit queries");
     }
-    const result = await queryService.submit(req.body.question, req.user.id, req.body.force);
+    const { question, force, category, escalatedFromRag, ragContextSummary } = req.body;
+    const result = await queryService.submit(question, req.user.id, force, {
+      category,
+      escalatedFromRag,
+      ragContextSummary,
+    });
     if (result.resolved) {
       return ApiResponse.success(
         res,
@@ -40,7 +45,10 @@ export class QueryController {
   });
 
   getFeed = asyncHandler(async (req, res) => {
-    const result = await queryService.getOpenFeed(req.query);
+    const result = await queryService.getOpenFeed({
+      ...req.query,
+      userId: req.user?.id,
+    });
     return ApiResponse.paginated(res, result.queries, result.pagination);
   });
 
