@@ -67,6 +67,11 @@ export class AuthController {
     return ApiResponse.success(res, { user });
   });
 
+  updateProfile = asyncHandler(async (req, res) => {
+    const user = await authService.updateProfile(req.user.id, req.body);
+    return ApiResponse.success(res, { user }, "Profile updated successfully");
+  });
+
   changePassword = asyncHandler(async (req, res) => {
     await authService.changePassword(req.user.id, req.body);
     return ApiResponse.success(res, null, "Password changed successfully");

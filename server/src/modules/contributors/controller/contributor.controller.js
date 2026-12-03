@@ -33,4 +33,14 @@ export class ContributorController {
     const result = await contributorService.flagQuery(req.params.queryId, req.user.id);
     return ApiResponse.success(res, result, "Query flagged");
   });
+
+  leaderboard = asyncHandler(async (req, res) => {
+    const result = await contributorService.getLeaderboard(req.query);
+    return ApiResponse.paginated(res, result.contributors, result.pagination, "Leaderboard fetched");
+  });
+
+  badges = asyncHandler(async (req, res) => {
+    const catalog = contributorService.getBadgeCatalog();
+    return ApiResponse.success(res, { badges: catalog });
+  });
 }

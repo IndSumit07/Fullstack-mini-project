@@ -7,6 +7,7 @@ import {
   registerSchema,
   loginSchema,
   changePasswordSchema,
+  updateProfileSchema,
 } from "../validator/auth.validator.js";
 
 const router = Router();
@@ -22,6 +23,7 @@ router.post("/refresh", authController.refresh);
 router.use(authenticate);
 router.post("/logout", authController.logout);
 router.get("/me", authController.me);
+router.patch("/profile", validateBody(updateProfileSchema), authController.updateProfile);
 router.patch("/change-password", validateBody(changePasswordSchema), authController.changePassword);
 
 export default router;

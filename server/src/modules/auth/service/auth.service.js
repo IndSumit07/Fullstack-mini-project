@@ -14,6 +14,7 @@ import {
 } from "../../../utils/errors.js";
 import { cacheDel } from "../../../utils/cache.js";
 import { logger } from "../../../utils/logger.js";
+import { evaluateBadges } from "../../contributors/service/badge.service.js";
 
 const userRepo = new UserRepository();
 
@@ -29,8 +30,11 @@ const buildUserResponse = (user) => ({
   email: user.email,
   role: user.role,
   name: user.name,
+  bio: user.bio ?? "",
+  avatar: user.avatar ?? null,
   reputation: user.reputation ?? 0,
   expertise: user.expertise ?? [],
+  badges: user.badges ?? [],
   totalAnswers: user.totalAnswers ?? 0,
   totalAccepted: user.totalAccepted ?? 0,
   createdAt: user.createdAt,
@@ -152,6 +156,27 @@ export class AuthService {
     const user = await userRepo.findById(userId);
     if (!user) throw new NotFoundError("User");
     return buildUserResponse(user);
+  }
+
+  async updateProfile(userId, dto) {
+    const existing = await userRepo.findById(userId);
+    if (!existing) throw new NotFoundError("User");
+
+    const updates = {};
+    if (dto.name !== undefined) updates.name = dto.name;
+    if (dto.bio !== undefined) updates.bio = dto.bio;
+    if (dto.expertise !== undefined) {
+      updates.expertise = [...new Set(dto.expertise.map((item) => item.trim().toLowerCase()).filter(Boolean))];
+    }
+
+    const candidateUser = { ...existing, ...updates };
+    const { badges } = evaluateBadges(candidateUser);
+    updates.badges = badges;
+
+    const updated = await userRepo.updateById(userId, updates);
+    await cacheDel(`user:${userId}`);
+    logger.info({ msg: "User profile updated", userId });
+    return buildUserResponse(updated);
   }
 
   async changePassword(userId, dto) {

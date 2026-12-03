@@ -14,6 +14,8 @@ import { SOCKET_EVENTS } from "../../realtime/constants/events.js";
 import { logger } from "../../../utils/logger.js";
 import { env } from "../../../configs/env.config.js";
 import { deadlineQueue } from "../../queues/deadline.queue.js";
+import { buildPagination, buildPaginationMeta } from "../../../utils/pagination.js";
+import { BADGE_DEFINITIONS, syncUserBadges } from "./badge.service.js";
 
 const queryRepo = new QueryRepository();
 const responseRepo = new ContributorResponseRepository();
@@ -139,6 +141,7 @@ export class ContributorService {
     const updated = await responseRepo.updateById(existing._id, { answer });
     await queryRepo.incrementResponseCount(queryId);
     await userRepo.incrementReputation(contributorId, 5);
+    await syncUserBadges(contributorId, userRepo);
 
     // Notify admin room about new answer
     try {
@@ -284,5 +287,39 @@ export class ContributorService {
       skip: (parseInt(params.page || 1) - 1) * parseInt(params.limit || 20),
       limit: parseInt(params.limit || 20),
     });
+  }
+
+  async getLeaderboard(params = {}) {
+    const { page, limit, skip } = buildPagination(params.page, params.limit);
+    const expertise = params.expertise?.trim() || undefined;
+    const { contributors, total } = await userRepo.findLeaderboard({
+      page,
+      limit,
+      skip,
+      expertise,
+    });
+
+    const ranked = contributors.map((contributor, index) => ({
+      ...contributor,
+      rank: skip + index + 1,
+      acceptanceRate:
+        contributor.totalAnswers > 0
+          ? Math.round((contributor.totalAccepted / contributor.totalAnswers) * 100)
+          : 0,
+    }));
+
+    return {
+      contributors: ranked,
+      pagination: buildPaginationMeta(total, page, limit),
+    };
+  }
+
+  getBadgeCatalog() {
+    return BADGE_DEFINITIONS.map(({ id, label, description, tier }) => ({
+      id,
+      label,
+      description,
+      tier,
+    }));
   }
 }

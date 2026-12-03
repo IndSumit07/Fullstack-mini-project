@@ -74,6 +74,38 @@ export class UserRepository {
   }
 
   /**
+   * Public paginated contributor leaderboard with optional expertise filter.
+   */
+  async findLeaderboard({ page = 1, limit = 20, skip = 0, expertise } = {}) {
+    const filter = {
+      isActive: true,
+      role: { $ne: "admin" },
+      $or: [
+        { role: "contributor" },
+        { totalAnswers: { $gt: 0 } },
+        { reputation: { $gt: 0 } },
+      ],
+    };
+
+    if (expertise) {
+      const escaped = String(expertise).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      filter.expertise = { $elemMatch: { $regex: `^${escaped}$`, $options: "i" } };
+    }
+
+    const [contributors, total] = await Promise.all([
+      User.find(filter)
+        .sort({ reputation: -1, totalAccepted: -1, totalAnswers: -1, createdAt: 1 })
+        .skip(skip)
+        .limit(limit)
+        .select("name role reputation expertise badges totalAnswers totalAccepted avatar bio createdAt")
+        .lean(),
+      User.countDocuments(filter),
+    ]);
+
+    return { contributors, total };
+  }
+
+  /**
    * Find active contributors/users whose expertise matches the given query category.
    */
   async findExpertsByCategory(category, { excludeUserId, limit = 15 } = {}) {

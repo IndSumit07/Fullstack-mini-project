@@ -16,6 +16,7 @@ import { logger } from "../../../utils/logger.js";
 import { getIO } from "../../../configs/socket.config.js";
 import { SOCKET_EVENTS } from "../../realtime/constants/events.js";
 import { QueryExpiryService } from "../../queries/service/query.expiry.service.js";
+import { syncUserBadges } from "../../contributors/service/badge.service.js";
 
 const faqRepo = new FAQRepository();
 const userRepo = new UserRepository();
@@ -102,6 +103,7 @@ export class AdminService {
         selectedResponse.contributor._id || selectedResponse.contributor
       ).toString();
       await userRepo.incrementReputationAndAccepted(acceptedContributorId, 10);
+      await syncUserBadges(acceptedContributorId, userRepo);
     } else {
       // AI answer selected - reset ALL responses' accepted flag
       for (const a of answers) {
